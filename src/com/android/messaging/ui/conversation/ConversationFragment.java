@@ -527,8 +527,6 @@ public class ConversationFragment extends Fragment implements ConversationDataLi
                                 InsertNewMessageAction.getLastSentMessageTimestamp() &&
                         !data.getIsIncoming() &&
                         timeSinceSend < MESSAGE_ANIMATION_MAX_WAIT) {
-                    final ConversationMessageBubbleView messageBubble =
-                            view.findViewById(R.id.message_content);
                     final Rect startRect = UiUtils.getMeasuredBoundsOnScreen(mComposeMessageView);
                     final View composeBubbleView = mComposeMessageView.findViewById(
                             R.id.compose_message_text);
@@ -549,13 +547,10 @@ public class ConversationFragment extends Fragment implements ConversationDataLi
 
                     view.setAlpha(0);
                     mPopupTransitionAnimation = new PopupTransitionAnimation(startRect, view);
-                    mPopupTransitionAnimation.setOnStartCallback(() -> {
-                        final int startWidth = composeBubbleRect.width();
-                        attachmentView.onMessageAnimationStart();
-                        messageBubble.kickOffMorphAnimation(startWidth,
-                                messageBubble.findViewById(R.id.message_text_and_info)
-                                .getMeasuredWidth());
-                    });
+                    // Animate the already measured row visually; never reflow
+                    // its text or change its real width during the transition.
+                    mPopupTransitionAnimation.setOnStartCallback(
+                            attachmentView::onMessageAnimationStart);
                     mPopupTransitionAnimation.setOnStopCallback(() -> {
                         view.setAlpha(1);
                         dispatchAddFinished(holder);
@@ -1467,9 +1462,22 @@ public class ConversationFragment extends Fragment implements ConversationDataLi
     }
 
     private void updateActionAndStatusBarColor(final ActionBar actionBar) {
-        final int themeColor = ConversationDrawables.get().getConversationThemeColor();
-        actionBar.setBackgroundDrawable(new ColorDrawable(themeColor));
-        UiUtils.setStatusBarColor(getActivity(), themeColor);
+        final int background = getResources().getColor(R.color.window_background, getActivity().getTheme());
+        actionBar.setBackgroundDrawable(new ColorDrawable(background));
+        actionBar.setElevation(0);
+        UiUtils.setStatusBarColor(getActivity(), background);
+        final View decor = getActivity().getWindow().getDecorView();
+        final int flags = decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(getResources().getBoolean(R.bool.expressive_light_status_bar)
+                ? flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                : flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        final androidx.appcompat.widget.Toolbar toolbar =
+                getActivity().findViewById(androidx.appcompat.R.id.action_bar);
+        if (toolbar != null && toolbar.getOverflowIcon() != null) {
+            final android.graphics.drawable.Drawable overflow = toolbar.getOverflowIcon().mutate();
+            overflow.setTint(getResources().getColor(R.color.expressive_heading, getActivity().getTheme()));
+            toolbar.setOverflowIcon(overflow);
+        }
     }
 
     public void updateActionBar(final ActionBar actionBar) {
@@ -1480,7 +1488,7 @@ public class ConversationFragment extends Fragment implements ConversationDataLi
             actionBar.setDisplayOptions(ActionBar.DISPLAY_SHOW_CUSTOM);
             actionBar.setDisplayHomeAsUpEnabled(true);
             // Reset the back arrow to its default
-            actionBar.setHomeAsUpIndicator(0);
+            actionBar.setHomeAsUpIndicator(R.drawable.expressive_back);
             View customView = actionBar.getCustomView();
             if (customView == null || customView.getId() != R.id.conversation_title_container) {
                 final LayoutInflater inflator = (LayoutInflater)
